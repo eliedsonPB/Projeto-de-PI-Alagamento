@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+
+<meta charset="UTF-8">
+<title>Sistema de Monitoramento de Alagamentos</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+<style>
+
+body{
+font-family:Arial;
+margin:0;
+background:#f1f5f9;
+}
+
+.header{
+background:#0077cc;
+color:white;
+padding:15px;
+text-align:center;
+font-size:22px;
+font-weight:bold;
+}
+
+.container{
+display:grid;
+grid-template-columns:320px 1fr;
+height:calc(100vh - 60px);
+}
+
+.sidebar{
+background:white;
+padding:20px;
+border-right:1px solid #ddd;
+overflow:auto;
+}
+
+input,select{
+width:100%;
+padding:10px;
+margin-bottom:10px;
+border-radius:6px;
+border:1px solid #ccc;
+}
+
+button{
+width:100%;
+padding:10px;
+border:none;
+border-radius:6px;
+background:#0077cc;
+color:white;
+font-weight:bold;
+cursor:pointer;
+}
+
+button:hover{
+background:#005fa3;
+}
+
+#map{
+width:100%;
+height:100%;
+}
+
+.ocorrencia{
+background:#f8fafc;
+padding:10px;
+border-radius:6px;
+margin-bottom:10px;
+border:1px solid #ddd;
+}
+
+.actions{
+margin-top:5px;
+display:flex;
+gap:5px;
+}
+
+.btn-resolver{
+background:#2ecc71;
+}
+
+.btn-excluir{
+background:#e74c3c;
+}
+
+img{
+width:100%;
+margin-top:5px;
+border-radius:5px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="header">
+Sistema de Monitoramento de Alagamentos
+</div>
+
+<div class="container">
+
+<div class="sidebar">
+
+<h3>Registrar Alagamento</h3>
+
+<input id="local" placeholder="Nome do local">
+
+<select id="nivel">
+<option>Baixo</option>
+<option>Médio</option>
+<option>Alto</option>
+</select>
+
+<input type="file" id="foto">
+
+<p><b>Clique no mapa para escolher o local</b></p>
+
+<button onclick="registrar()">Registrar</button>
+
+<h3>Ocorrências</h3>
+
+<div id="lista"></div>
+
+</div>
+
+<div id="map"></div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+
+/* ===== MAPA ===== */
+
+let map = L.map('map').setView([-23.62,-45.41],13);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+maxZoom:19
+}).addTo(map);
+
+
+/* ===== POSIÇÃO SELECIONADA ===== */
+
+let posicaoSelecionada = null;
+
+map.on("click", function(e){
+
+posicaoSelecionada = e.latlng;
+
+alert("Local selecionado no mapa");
+
+});
+
+
+/* ===== DADOS FICTÍCIOS ===== */
+
+let ocorrencias = JSON.parse(localStorage.getItem("alagamentos")) || [
+
+{local:"Rua São José",nivel:"Alto",lat:-23.6205,lng:-45.4120,data:"10/03/2026 14:30",status:"Ativo"},
+
+{local:"Avenida Brasil",nivel:"Médio",lat:-23.6230,lng:-45.4155,data:"10/03/2026 15:10",status:"Ativo"},
+
+{local:"Rua Central",nivel:"Baixo",lat:-23.6182,lng:-45.4103,data:"09/03/2026 19:00",status:"Resolvido"},
+
+{local:"Av. Anchieta",nivel:"Alto",lat:-23.6240,lng:-45.4172,data:"11/03/2026 16:20",status:"Ativo"},
+
+{local:"Rua Bahia",nivel:"Médio",lat:-23.6211,lng:-45.4133,data:"11/03/2026 17:05",status:"Ativo"},
+
+{local:"Rua Paraná",nivel:"Baixo",lat:-23.6198,lng:-45.4095,data:"12/03/2026 08:40",status:"Resolvido"}
+
+];
+
+
+/* ===== REGISTRAR NOVO ALAGAMENTO ===== */
+
+function registrar(){
+
+if(!posicaoSelecionada){
+alert("Clique no mapa para escolher o local");
+return;
+}
+
+let local = document.getElementById("local").value;
+let nivel = document.getElementById("nivel").value;
+
+let fotoInput = document.getElementById("foto");
+
+let leitor = new FileReader();
+
+leitor.onload = function(){
+
+let registro = {
+
+local,
+nivel,
+lat:posicaoSelecionada.lat,
+lng:posicaoSelecionada.lng,
+foto:leitor.result,
+data:new Date().toLocaleString(),
+status:"Ativo"
+
+};
+
+ocorrencias.push(registro);
+
+localStorage.setItem("alagamentos", JSON.stringify(ocorrencias));
+
+mostrar();
+
+};
+
+if(fotoInput.files[0]){
+leitor.readAsDataURL(fotoInput.files[0]);
+}else{
+leitor.onload();
+}
+
+}
+
+
+/* ===== RESOLVER ===== */
+
+function resolver(i){
+
+ocorrencias[i].status="Resolvido";
+
+localStorage.setItem("alagamentos", JSON.stringify(ocorrencias));
+
+mostrar();
+
+}
+
+
+/* ===== EXCLUIR ===== */
+
+function excluir(i){
+
+ocorrencias.splice(i,1);
+
+localStorage.setItem("alagamentos", JSON.stringify(ocorrencias));
+
+mostrar();
+
+}
+
+
+/* ===== COR DO NÍVEL ===== */
+
+function corNivel(nivel){
+
+if(nivel=="Baixo") return "green";
+
+if(nivel=="Médio") return "orange";
+
+if(nivel=="Alto") return "red";
+
+}
+
+
+/* ===== MOSTRAR OCORRÊNCIAS ===== */
+
+function mostrar(){
+
+let lista = document.getElementById("lista");
+
+lista.innerHTML="";
+
+map.eachLayer(layer=>{
+if(layer instanceof L.CircleMarker){
+map.removeLayer(layer);
+}
+});
+
+ocorrencias.forEach((o,i)=>{
+
+if(o.status=="Ativo"){
+
+L.circleMarker([o.lat,o.lng],{
+
+color:corNivel(o.nivel),
+radius:8
+
+})
+.addTo(map)
+.bindPopup(`<b>${o.local}</b><br>${o.nivel}<br>${o.data}`);
+
+}
+
+let foto = o.foto ? `<img src="${o.foto}">` : "";
+
+let card = `
+
+<div class="ocorrencia">
+
+<b>${o.local}</b><br>
+
+Nível: ${o.nivel}<br>
+${o.data}<br>
+Status: ${o.status}
+
+${foto}
+
+<div class="actions">
+
+<button class="btn-resolver" onclick="resolver(${i})">Resolver</button>
+
+<button class="btn-excluir" onclick="excluir(${i})">Excluir</button>
+
+</div>
+
+</div>
+
+`;
+
+lista.innerHTML += card;
+
+});
+
+}
+
+mostrar();
+
+</script>
+
+</body>
+</html>
